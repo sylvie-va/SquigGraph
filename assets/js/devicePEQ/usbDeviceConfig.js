@@ -2,7 +2,7 @@
 const {fiioUsbHID} = await import('./fiioUsbHidHandler.js');
 const {walkplayUsbHID} = await import('./walkplayHidHandler.js');
 const {moondropUsbHidHandler} = await import('./moondropUsbHidHandler.js');
-const {moondropOldFashionedUsbHID} = await import('./moondropOldFashionedUsbHidHandler.js');
+const {oldFashionedUsbHidHandler: moondropOldFashionedUsbHID} = await import('./moondropOldFashionedUsbHidHandler.js');
 const {ktmicroUsbHidHandler} = await import('./ktmicroUsbHidHandler.js');
 const {qudelixUsbHidHandler} = await import('./qudelixUsbHidHandler.js');
 const {toppingUsbHidHandler} = await import('./toppingUsbHidHandler.js');

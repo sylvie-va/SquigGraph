@@ -1431,7 +1431,10 @@ async function initializeDeviceEqPlugin(context) {
 
 
             // ✅ Use context to get filters instead of undefined elemToFilters()
-            const filters = context.elemToFilters(true);
+            // Most devices have no per-band on/off switch and most handlers ignore the
+            // disabled flag, so a disabled filter is written as a band with no gain.
+            const filters = context.elemToFilters(true)
+              .map(f => f.disabled ? {...f, gain: 0} : f);
             if (!filters.length) {
               showToast("Please add at least one filter before pushing.", "error");
               return;
@@ -1501,6 +1504,7 @@ async function initializeDeviceEqPlugin(context) {
         deviceEqUI.peqDropdown.addEventListener('change', async (event) => {
           const selectedValue = event.target.value;
           console.log(`PEQ Slot selected: ${selectedValue}`);
+          if (selectedValue === "new") return; // Only exists once pushed to
 
           try {
             if (selectedValue === "-1") {

@@ -251,9 +251,9 @@ export const walkplayUsbHID = (function () {
       const onReport = (event) => {
         const data = new Uint8Array(event.data.buffer);
         console.log(`USB Device PEQ: Walkplay onInputReport received global gain data:`, data);
+        if (data[0] !== READ || data[1] !== CMD.GLOBAL_GAIN) return; // not ours, keep waiting
         clearTimeout(timeout);
         device.removeEventListener("inputreport", onReport);
-        if (data[0] !== READ || data[1] !== CMD.GLOBAL_GAIN) return;
         const int8 = new Int8Array([data[4]])[0];
         const globalGain = int8;
         console.log(`USB Device PEQ: Walkplay global gain value: ${globalGain}`);
@@ -290,6 +290,7 @@ function delay(ms) {
 async function waitForFilters(condition, device, timeout, callback) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
+      clearInterval(interval);
       if (!condition()) {
         console.warn("Timeout: Filters not fully received.");
         // Instead of rejecting with the callback result, create a proper result with partial data

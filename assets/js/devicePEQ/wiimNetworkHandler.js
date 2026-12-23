@@ -5,6 +5,7 @@
 //
 
 const PLUGIN_URI = "http://moddevices.com/plugins/caps/EqNp";
+const SOURCE_NAME = "wifi"; // or "bt", "line_in", etc. Always Wifi for now
 
 export const wiimNetworkHandler = (function () {
 
@@ -87,7 +88,7 @@ export const wiimNetworkHandler = (function () {
 
       const payload = {
         pluginURI: PLUGIN_URI,           // e.g., "http://moddevices.com/plugins/caps/EqNp"
-        source_name: "wifi",             // or "bt", "line_in", etc. Always Wifi for now
+        source_name: SOURCE_NAME,
         EQBand: eqBandData,
         EQStat: "On",                    // Enable EQ
         channelMode: "Stereo",          // Use stereo mode
@@ -114,7 +115,7 @@ export const wiimNetworkHandler = (function () {
       // Now set the Preset Name - ultimately get the headphone name from custom parameters but not for now
       const presetNamePayload = {
         pluginURI: PLUGIN_URI,           // e.g., "http://moddevices.com/plugins/caps/EqNp"
-        source_name: "wifi",             // or "bt", "line_in", etc.
+        source_name: SOURCE_NAME,
         Name: "HeadphoneEQ"             // Custom preset name
       }
       // Optional preset naming hint if API supports it in future
@@ -188,17 +189,17 @@ export const wiimNetworkHandler = (function () {
     const filters = [];
 
     for (let i = 0; i < eqBands.length; i += 4) {
-      const filterType = convertFromWiimMode(eqBands[i].value);
+      const mode = eqBands[i].value;
       const frequency = eqBands[i + 1].value;
       const qFactor = eqBands[i + 2].value;
       const gain = eqBands[i + 3].value;
 
       filters.push({
-        type: filterType,
+        type: convertFromWiimMode(mode),
         freq: frequency,
         q: qFactor,
         gain: gain,
-        disabled: filterType === "Off",
+        disabled: mode === -1,
       });
     }
 
@@ -211,7 +212,7 @@ export const wiimNetworkHandler = (function () {
    * @returns {number} WiiM PEQ mode value
    */
   function convertToWiimMode(type) {
-    const mapping = {"Off": -1, "Low-Shelf": 0, "Peak": 1, "High-Shelf": 2};
+    const mapping = {"LSQ": 0, "PK": 1, "HSQ": 2};
     return mapping[type] !== undefined ? mapping[type] : 1;
   }
 
@@ -223,13 +224,11 @@ export const wiimNetworkHandler = (function () {
   function convertFromWiimMode(mode) {
     switch (mode) {
       case 0:
-        return "Low-Shelf";
-      case 1:
-        return "Peak";
+        return "LSQ";
       case 2:
-        return "High-Shelf";
-      default:
-        return "Off";
+        return "HSQ";
+      default: // 1 is peak, -1 is off
+        return "PK";
     }
   }
 

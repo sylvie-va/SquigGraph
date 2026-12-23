@@ -51,6 +51,8 @@ function toggleHide(p) {
 }
 
 // --- Main table builder + channel/comp wiring ---
+let getNinetyInclusion = p => activePhones.find(q => q.is90Bounds && q.boundsOf===p);
+
 function updatePhoneTable() {
     let c = table.selectAll("tr").data(activePhones.filter(p => !p.isPrefBounds), p=>p.fileName);
     c.exit().remove();
@@ -91,39 +93,24 @@ function updatePhoneTable() {
         });
 
     function showNinetyInclusion(p) {
-        let t = table.selectAll("tr").filter(q=>q===p);
-        t.select(".button-ninety").classed("selected", !t.select(".button-ninety").classed("selected"));
-        if (t.select(".button-ninety").classed("selected")) {
-            // Calculate 90% Confidence Interval
-            // let ch = calculateConfidenceIntervals(p.rawChannels);
-            // Calculate 90% inclusion zone
-            let rawChannels = [];
-            if (p.fileNames) { // collecting raw channels from all variants
-                let promises = p.fileNames.map(fileName => {
-                    return new Promise((resolve, reject) => {
-                        loadFiles({ ...p, fileName }, channels => {
-                            if (channels) {
-                                rawChannels = rawChannels.concat(channels);
-                            }
-                            resolve();
-                        });
-                    });
-                });
-
-                Promise.all(promises).then(() => {
-                    let ch = calculateInclusionWindows(rawChannels);
-                    let ninetyPercentInclusion = setBoundsPhone(p, ch);
-                    showPhone(ninetyPercentInclusion);
-                    console.log(rawChannels)
-                });
-            } else {
-                let ch = calculateInclusionWindows(p.rawChannels);
-                let ninetyPercentInclusion = setBoundsPhone(p, ch);
-                showPhone(ninetyPercentInclusion);
-            }
+        let shown = getNinetyInclusion(p);
+        if (shown) {
+            removePhone(shown);
+            return;
+        }
+        // Calculate 90% inclusion zone
+        let show = rawChannels => {
+            if (getNinetyInclusion(p)) return; // clicked again while loading
+            let ninetyPercentInclusion = setBoundsPhone(p, calculateInclusionWindows(rawChannels));
+            ninetyPercentInclusion.boundsOf = p;
+            showPhone(ninetyPercentInclusion);
+        };
+        if (p.fileNames) { // collecting raw channels from all variants
+            Promise.all(p.fileNames.map(fileName =>
+                new Promise(resolve => loadFiles({ ...p, fileName }, resolve))
+            )).then(chs => show(d3.merge(chs)));
         } else {
-            let ninetyPercentInclusion = activePhones.filter(q=>q.fullName===p.fullName+inclusionName);
-            removePhone(ninetyPercentInclusion[0]);
+            show(p.rawChannels);
         }
     }
     f.filter(p=>!p.isTarget && !p.is90Bounds).append("td").attr("class","button button-ninety")
@@ -199,30 +186,30 @@ function updatePhoneTable() {
             .html("<svg viewBox='0 0 24 24'><use xlink:href='#save-icon'></svg>")
             .on("click", saveSquiggle);
     }
+    updateToggleButtons();
+}
+
+// Buttons that toggle an extra row follow whether that row is displayed
+function updateToggleButtons() {
+    table.selectAll("tr").select(".button-ninety")
+        .classed("selected", p => !!getNinetyInclusion(p));
+    doc.select("#avg-all").classed("selected", activePhones.some(p => p.isAvgAll));
 }
 
 function updateChannels(p, ch, comp) {
     if (comp) { // if comp exists means we are compensating
         // subtract the comp curve from the phone curve
         for (let i=0; i<ch.length; i++) {
-            ch[i] = ch[i].map((d, j) => [d[0], d[1] - comp[Math.min(j, comp.length-1)]]);
+            ch[i] = ch[i] && ch[i].map((d, j) => [d[0], d[1] - comp[Math.min(j, comp.length-1)]]);
         }
     }
 
-    p.channels = ch;
     p.rawChannels = ch;
-    if (p.activeCurves.length > 1) {
-        for (let i=0; i<p.activeCurves.length; i++) {
-            p.activeCurves[i].l = ch[i];
-            p.activeCurves[i].p = p;
-        }
-    } else {
-        p.activeCurves[0].l = avgCurves(ch);
-    }
-    normalizePhone(p);
     p.smooth = null;
-    smoothPhone(p);
-        
+    smoothPhone(p); // also rebuilds p.channels and p.activeCurves
+    normalizePhone(p);
+    if (baseline.p === p) { baseline = getBaseline(p); }
+
     // update the graph
     updatePaths();
 }
@@ -339,13 +326,13 @@ function updateKey(s) {
     s.select(".imbalance").call(disp(hasImbalance));
     s.select(".keySel").call(disp(p=>cs(p)));
     s.selectAll(".keyOnly").call(disp(pi=>cs(pi[0])));
-    s.selectAll(".keyCLabel").data(p=>p.channels).call(disp(c=>c));
+    s.selectAll(".keyCLabel").data(p=>LR.map((_,i)=>sideChannels(p,i).length)).call(disp(n=>n));
     s.select("g").attr("mask",p=>cs(p)?"url(#chmask"+p.id+")":null);
     let l=-17-(keyLeft?8:0);
     s.select("path").attr("d", p =>
         notMultichannel(p) ? "M"+(15+keyExt)+" 0H"+l :
         ["M15 -6H9C0 -6,0 0,-9 0H"+l,"M"+l+" 0H-9C0 0,0 6,9 6H15"]
-            .filter((_,i) => p.channels[i])
+            .filter((_,i) => sideChannels(p,i).length)
             .reduce((a,b) => a+b.slice(6))
     );
 }
@@ -363,7 +350,7 @@ function addModel(t) {
         .on("focus", function (p) {
             if (p.selectInProgress) return;
             p.selectInProgress = true;
-            p.vars[p.fileName] = p.rawChannels;
+            p.vars[p.fileName] = p.preComp || p.rawChannels;
             d3.select(this)
                 .on("mousedown", function () {
                     d3.event.preventDefault();
@@ -423,6 +410,7 @@ function addModel(t) {
 function updateVariant(p) {
     updateKey(table.selectAll("tr").filter(q=>q===p).select(".keyLine"));
     normalizePhone(p);
+    if (baseline.p === p) { baseline = getBaseline(p); }
     updatePaths();
 }
 function changeVariant(p, update, trigger) {
@@ -430,8 +418,9 @@ function changeVariant(p, update, trigger) {
         ch = p.vars[fn];
     function set(ch) {
         p.rawChannels = ch; p.smooth = undefined;
+        p.preComp = undefined; // belonged to the previous variant
         smoothPhone(p);
-        setCurves(p);
+        if (p.comp && p.comp !== "<no comp>") { handleComp(p, p.comp); }
         update(p, 0, 0, trigger);
     }
     if (ch) {
@@ -445,6 +434,8 @@ function showVariant(p, c, trigger) {
     p.objs.push(c);
     c.active=true; c.copyOf=p;
     ["brand","dispBrand","fileNames","vars"].map(k=>c[k]=p[k]);
+    c.phone = c.dispName;
+    c.fullName = c.dispBrand + " " + c.dispName;
     changeVariant(c, showPhone, trigger);
 }
 
@@ -604,7 +595,8 @@ function colorPhones() {
     let c = p=>p.active?getDivColor(p.id,true,p.hexColor):null;
     doc.select("#phones").selectAll("div")
         .style("background",c).style("border-color",c);
-    let t = table.selectAll("tr").filter(p=>!p.isTarget)
+    doc.selectAll("div.target").call(setPhoneTr);
+    let t = table.selectAll("tr")
         .style("color", c);
     t.select("button").style("background-color",p=>getCurveColor(p.id,0,p.hexColor));
     t= t.call(s => s.select(".remove").style("background-image",colorBar)

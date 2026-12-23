@@ -16,7 +16,7 @@ const init_phones = ["IEF Neutral Target"],                             // Optio
       site_url = '/',                               // URL of your graph "homepage"
       share_url = true,                             // If true, enables shareable URLs
       watermark_text = "CrinGraph",                 // Optional. Watermark appears behind graphs
-      watermark_image_url = "assets/images/haruto.svg", // Optional. If image file is in same directory as config, can be just the filename
+      watermark_image_url = "assets/images/squiglink-giggle.svg", // Optional. If image file is in same directory as config, can be just the filename
       rig_description = "clone IEC 711",            // Optional. Labels the graph with a description of the rig used to make the measurement, e.g. "clone IEC 711"
       page_title = "CrinGraph",                     // Optional. Appended to the page title if share URLs are enabled
       page_description = "View and compare frequency response graphs for headphones.",
@@ -246,7 +246,7 @@ setupGraphAnalytics();
 
 // If alt_header is enabled, these are the items added to the header
 let headerLogoText = "HarutoHiroki",
-    headerLogoImgUrl = "assets/images/haruto.svg",
+    headerLogoImgUrl = "assets/images/squiglink-giggle.svg",
     headerLinks = [
     {
         name: "Sample",
@@ -300,5 +300,5 @@ let tutorialDefinitions = [
 
 // Configure paths to extraEQ plugins here
 let extraEQplugins = [
-    './devicePEQ/plugin.js' // Path to one or more "extraEQ" plugins
+    '../devicePEQ/plugin.js' // Path to one or more "extraEQ" plugins
 ];

@@ -317,9 +317,9 @@ watermark(gr);
 let konami = false;
 let konami_code = [38,38,40,40,37,39,37,39,66,65]; // up up down down left right left right b a
 let konami_pos = 0;
-doc.on("keydown", function(event) {
+doc.on("keydown", function() {
     if (konami) return;
-    if (event.keyCode == konami_code[konami_pos]) {
+    if (d3.event.keyCode == konami_code[konami_pos]) {
         konami_pos++;
         if (konami_pos == konami_code.length) {
             konami = true;
@@ -472,6 +472,8 @@ rangeSel.on("click", function (_,i) {
     let e = edgeWs[s];
     fadeEdge.transition().duration(dur).attrs(i=>({x:i?W-e[i]:0, width:e[i]}));
     xAxisObj.transition().duration(dur).call(fmtX);
+    updateEqHandles(s => s.transition().duration(dur));
+    if (stickyLabels) drawLabels();
 });
 
 
@@ -545,8 +547,9 @@ dB.updatey = function (dom) {
     y.domain(yR.map(y=>yCenter+(y-dB.y)*(15/dB.h)*d(yD)/d(yR)));
     yAxisObj.call(fmtY);
     let getTr = o => o ? "translate(0,"+(y(o)-y(0))+")" : null;
-    //clearLabels();
     gpath.selectAll("path").call(redrawLine);
+    updateEqHandles();
+    if (labelsShown) drawLabels();
 }
 
 // y-axis scaler button
@@ -612,9 +615,8 @@ function drawLabels() {
             : p.isTarget||!p.samp||p.avg ? p.activeCurves
             : LR.map((l,i) => ({
                 p:p, o:getO(i), id:getChannelName(p)(l), multi:true,
-                l:(n=>p.channels.slice(i*n,(i+1)*n))(sampnums.length)
-                    .filter(c=>c!==null)
-              }))
+                l:p.activeCurves.filter(c=>c.o===getO(i)).map(c=>c.l)
+              })).filter(c => c.l.length)
         )
     );
     if (!curves.length) return;
@@ -777,7 +779,8 @@ doc.select("#smooth-level").on("change input", function () {
     smooth_level = +this.value;
     smooth_param = undefined;
     line.curve(smooth_level ? d3.curveNatural : d3.curveCardinal.tension(0.5));
-    activePhones.forEach(smoothPhone);
+    phonesInUse().forEach(smoothPhone);
+    refreshBaselines();
     updatePaths();
 });
 
@@ -801,15 +804,18 @@ function loadFiles(p, callback) {
             alert("Headphone not found!");
         } else {
             let ch = frs.map(f => f && Equalizer.interp(f_values, tsvParse(f)));
-            ch = ch.filter(c => c !== null); // Remove null elements
+            // Missing samples stay as null: position is what identifies L/R
             callback(ch);
         }
     });
 }
 let validChannels = p => p.channels.filter(c=>c!==null);
-let numChannels = p => d3.sum(p.channels, c=>c!==null);
+// p.channels holds an equal number of slots for each entry of LR
+let samplesPerSide = p => Math.ceil(p.channels.length/LR.length);
+let sideChannels = (p,i) => (n => p.channels.slice(i*n,(i+1)*n))(samplesPerSide(p))
+    .filter(c=>c!==null);
 let notMultichannel = LR.length===1 ? p=>true : p=>p.isTarget;
-let hasChannelSel = p => !notMultichannel(p) && numChannels(p)>1;
+let hasChannelSel = p => !notMultichannel(p) && LR.every((_,i) => sideChannels(p,i).length);
 let keyExt = LR.length===1 ? 16 : 0;
 let keyLeft= keyExt ? 0 : sampnums.length>1 ? 11 : 0;
 if (keyLeft) d3.select(".key").style("width","17%")
@@ -838,7 +844,7 @@ function getAvgArithmetic(p) {
 }
 function hasImbalance(p) {
     if (!hasChannelSel(p)) return false;
-    let as = p.channels[0], bs = p.channels[1];
+    let [as, bs] = [0,1].map(i => avgCurves(sideChannels(p,i)));
     let s0=0, s1=0;
     return as.some((a,i) => {
         let d = a[1]-bs[i][1];
@@ -896,7 +902,8 @@ function getEqHandleData() {
     return { data, state };
 }
 
-function updateEqHandles() {
+// transition: optional, turns the handle selection into an animated one
+function updateEqHandles(transition) {
     let handleData = getEqHandleData();
     if (!handleData || !handleData.data.length) {
         gEqHandles.selectAll("g.eq-handle").remove();
@@ -915,8 +922,10 @@ function updateEqHandles() {
         .attr("cursor", "ns-resize")
         .attr("pointer-events", "all");
     enter.append("title");
+    enter.attr("transform", d => `translate(${d.x},${d.y})`);
     handles = enter.merge(handles);
-    handles.attr("transform", d => `translate(${d.x},${d.y})`);
+    handles.interrupt();
+    (transition ? transition(handles) : handles).attr("transform", d => `translate(${d.x},${d.y})`);
     handles.select("title").text(d => d.title);
 
     let onDrag = d3.drag()
@@ -998,21 +1007,21 @@ function setCurves(p, avg, lr, samp) {
     if (samp===undefined) samp = avg ? false : LR.length===1||p.ssamp||false;
     else { p.ssamp = samp; if (samp) avg = false; }
     let dx = +avg - +p.avg,
-        n  = p.channels.length/2,
-        selCh = (l,i) => l.slice(i*n,(i+1)*n);
+        n  = samplesPerSide(p);
     p.avg = avg;
     p.samp = samp = n>1 && samp;
     if (!p.isTarget) {
         let id = getChannelName(p),
-            v  = cs => cs.filter(c=>c!==null),
             cs = p.channels,
-            cv = v(cs),
+            cv = validChannels(p),
             mc = cv.length>1,
             pc = (idstr, l, oi) => ({id:id(idstr), l:l, p:p,
                                      o:oi===undefined?0:getO(oi)});
         p.activeCurves
             = avg && mc ? [pc("AVG", avgCurves(cv))]
-            : !samp && mc ? LR.map((l,i) => pc(l, avgCurves(v(selCh(cs,i))), i))
+            : !samp && mc ? LR.map((l,i) => [l, sideChannels(p,i), i])
+                .filter(([,side]) => side.length)
+                .map(([l,side,i]) => pc(l, avgCurves(side), i))
             : cs.map((l,i) => {
                 let j = Math.floor(i/n);
                 return pc(LR[j]+sampnums[i%n], l, j);
@@ -1023,9 +1032,11 @@ function setCurves(p, avg, lr, samp) {
     let y = 0;
     let k = d3.selectAll(".keyLine").filter(q=>q===p);
     let ksb = k.select(".keySelBoth").attr("display","none");
+    let side = lr===undefined ? [] : p.activeCurves.filter(c => c.o===getO(lr));
+    if (!side.length) lr = undefined;
     p.lr = lr;
     if (lr!==undefined) {
-        p.activeCurves = p.samp ? selCh(p.activeCurves, lr) : [p.activeCurves[lr]];
+        p.activeCurves = side;
         y = [-1,1][lr];
         ksb.attr("display",null).attr("y", [0,-12][lr]);
     }
@@ -1069,12 +1080,24 @@ function setBaseline(b, no_transition) {
     table.selectAll("tr").select(".button")
         .classed("selected", p => p===baseline.p || (p.basedOn && p.basedOn===baseline.p));
     
+    updateEqHandles(s => s.transition().duration(500).ease(d3.easeQuad));
+    if (labelsShown) drawLabels();
+    
     // Analytics event
     if (analyticsEnabled && b.p) { pushPhoneTag("baseline_set", b.p); }
 }
 function getBaseline(p) {
     let b = getAvg(p).map(d => d[1]+getOffset(p));
     return { p:p, fn:l=>l.map((e,i)=>[e[0],e[1]-b[Math.min(i,b.length-1)]]) };
+}
+// Displayed phones, plus the ones that only serve as a baseline: Custom Tilt
+// takes the place of df in activePhones, but dfBase is still computed from df.
+function phonesInUse() {
+    return [...new Set([...activePhones, baseline.p, df])].filter(p => p && p.channels);
+}
+function refreshBaselines() {
+    if (baseline.p) { baseline = getBaseline(baseline.p); }
+    if (dfBase) { dfBase = getBaseline(df); }
 }
 
 function setOffset(p, o) {
@@ -1209,8 +1232,8 @@ function setNorm(_, i, change) {
     }
     norm_sel = i;
     norms.classed("selected",(_,i)=>i===norm_sel);
-    activePhones.forEach(normalizePhone);
-    if (baseline.p) { baseline = getBaseline(baseline.p); }
+    phonesInUse().forEach(normalizePhone);
+    refreshBaselines();
     updateYCenter();
     
     if (!userConfigApplicationActive) {
@@ -1295,9 +1318,7 @@ function showPhone(p, exclusive, suppressVariant, trigger) {
     normalizePhone(p); p.offset=p.offset||0;
     if (exclusive) {
         activePhones = activePhones.filter(q => q.active = keep(q));
-        if (baseline.p && !baseline.p.active) {
-            if (baseline.p.phone != customTiltName && !dfBaseline) setBaseline(baseline0,1);
-        }
+        if (baseline.p && !baseline.p.active && baseline.p !== df) { setBaseline(baseline0,1); }
     }
     if (activePhones.indexOf(p)===-1 && (suppressVariant || !p.objs)) {
         let avg = false;
@@ -1312,6 +1333,7 @@ function showPhone(p, exclusive, suppressVariant, trigger) {
             activePhones.unshift(p);
         }
         p.active = true;
+        p.hide = false;
         setCurves(p, avg);
     }
     if (p.isTarget && tiltableTargets.includes(p.dispName)) { // Tilt the target
@@ -1362,7 +1384,7 @@ function removePhone(p) {
     p.active = p.pin = false; nextPN = null;
     activePhones = activePhones.filter(q => q.active);
     if (!p.isTarget) {
-        let ap = activePhones.filter(p => !p.isTarget);
+        let ap = activePhones.filter(p => !p.isTarget && !p.isPrefBounds);
         if (ap.length === 1) {
             setCurves(ap[0], false);
         }
@@ -1444,49 +1466,37 @@ d3.json(typeof PHONE_BOOK !== "undefined" ? PHONE_BOOK
     if (ifURL) {
         let url = targetWindow.location.href,
             par = "share=",
-            emb = "embed",
-            cDFb = "bass=",
-            cDFt = "tilt=",
-            cDFtr = "treble=",
-            cDFe = "ear=";
+            emb = "embed";
         baseURL = url.split("?").shift();
-        let match = decodeURIComponent(url.replace(/_/g," ")).match(/share=([^&]+)/);
-        let str = match && match[1] ? match[1].replace("share=", "") : null;
-        let cTiltParams = decodeURIComponent(url.replace(/_/g," ")).match(/bass=([^&]+)&tilt=([^&]+)&treble=([^&]+)&ear=([^&]+)/);
-        if (url.includes(par) && url.includes(emb)) {
+        let decoded = decodeURIComponent(url.replace(/_/g," "));
+        let match = decoded.match(/share=([^&]+)/);
+        let str = match ? match[1].replace(par, "") : null;
+        if (str) {
             initReq = str.split(",");
-            loadFromShare = 2;
-            
-            setModeEmbed();
-        } else if (url.includes(par)) {
-            initReq = str.split(",");
-            loadFromShare = 1;
-        } else if (url.includes(emb)) {
+            loadFromShare = url.includes(emb) ? 2 : 1;
+        }
+        if (url.includes(emb)) {
             setModeEmbed();
         }
 
-        if (url.includes(cDFb)) {
-            boost = parseFloat(cTiltParams[1]);
-        }
-
-        if (url.includes(cDFt)) {
-            tilt = parseFloat(cTiltParams[2]);
-        }
-
-        if (url.includes(cDFtr)) {
-            treble = parseFloat(cTiltParams[3]);
-        }
-
-        if (url.includes(cDFe)) {
-            ear = parseFloat(cTiltParams[4]);
-        }
+        let tiltParam = (name, fallback) => {
+            let m = decoded.match(new RegExp("[?&]" + name + "=([^&]+)")),
+                v = m ? parseFloat(m[1]) : NaN;
+            return isFinite(v) ? v : fallback;
+        };
+        boost  = tiltParam("bass", boost);
+        tilt   = tiltParam("tilt", tilt);
+        treble = tiltParam("treble", treble);
+        ear    = tiltParam("ear", ear);
     }
     
     // Apply user config to inits
     userConfigAppendInits(initReq);
     
-    let isInit = initReq ? f => initReq.indexOf(f) !== -1
-                         : _ => false;
+    // Share URLs write spaces as underscores, so the two can't be told apart
+    let normName = f => f.replace(/_/g," "),
+        initNames = initReq ? initReq.map(normName) : [];
+    let isInit = f => initNames.indexOf(normName(f)) !== -1;
     
     if (loadFromShare === 1) {
         initMode = "share";
@@ -1749,6 +1759,7 @@ d3.json(typeof PHONE_BOOK !== "undefined" ? PHONE_BOOK
 
     // button to toggle preference bounds
     let boundsBtn = doc.select("#cusdf-bounds").on("click", function () {
+        if (!prefBoundsObj || !dfBase) return; // not loaded (yet)
         // set button class to selected
         if (boundsBtn.classed("selected")) {
             boundsBtn.classed("selected", false);
