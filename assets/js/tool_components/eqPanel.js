@@ -302,8 +302,8 @@ function addExtra() {
     };
 
     window.addEQFilterAt = (freq, gain = 0, q = 1) => {
-        if (!window.getEqEditorState) {
-            return;
+        if (!eqPhoneSelect.value && eqPhoneSelect.options[1]) {
+            eqPhoneSelect.value = eqPhoneSelect.options[1].value;
         }
         let state = window.getEqEditorState();
         if (!state || !state.basePhone) {
@@ -312,7 +312,13 @@ function addExtra() {
         freq = Math.round(Math.max(20, Math.min(20000, freq)));
         q = Math.max(0.1, Math.min(10, q));
         let filters = elemToFilters(true);
-        filters.push({ disabled: false, type: "PK", freq: freq, q: q, gain: gain });
+        // Use up a blank band before adding another one
+        let index = filters.findIndex(f => !f.freq && !f.gain);
+        if (index < 0) { index = filters.length; }
+        if (index >= extraEQBandsMax) {
+            return;
+        }
+        filters[index] = { disabled: false, type: "PK", freq: freq, q: q, gain: gain };
         filtersToElem(filters);
         if (typeof window.showExtraPanel === "function") {
             window.showExtraPanel();
@@ -337,6 +343,7 @@ function addExtra() {
     document.querySelector("div.extra-eq button.sort-filters").addEventListener("click", () => {
         filtersToElem(elemToFilters(true).sort((a, b) =>
             (a.freq || Infinity) - (b.freq || Infinity)));
+        applyEQ(); // Graph handles refer to bands by position
     });
     // Disable / Enable all filters
     let disableFiltersBtn = document.querySelector("div.extra-eq button.disable-filters");

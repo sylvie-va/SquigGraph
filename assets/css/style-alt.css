@@ -158,6 +158,7 @@ svg#fr-graph rect {
     pointer-events: all;
 }
 
+g.lineLabel rect,
 g.inspector rect {
     pointer-events: none !important;
 }

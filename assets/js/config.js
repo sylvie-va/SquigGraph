@@ -231,11 +231,21 @@ const linkSets = [
 
 // Set up analytics
 function setupGraphAnalytics() {
+    // Stand-ins until graphAnalytics.js replaces them: it may load after the
+    // first events, or not at all (disabled above, or stopped by an ad blocker)
+    let earlyEvents = [];
+    ["pushPhoneTag", "pushEventTag"].forEach(name => {
+        window[name] = (...args) => { if ( analyticsEnabled ) { earlyEvents.push([name, args]); } };
+    });
+    
     if ( analyticsEnabled ) {
         const pageHead = document.querySelector("head"),
               graphAnalytics = document.createElement("script"),
               graphAnalyticsSrc = "assets/js/tool_components/graphAnalytics.js";
         
+        graphAnalytics.addEventListener("load", () => {
+            earlyEvents.splice(0).forEach(([name, args]) => window[name](...args));
+        });
         graphAnalytics.setAttribute("src", graphAnalyticsSrc);
         pageHead.append(graphAnalytics);
     }

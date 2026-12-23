@@ -902,6 +902,44 @@ function getEqHandleData() {
     return { data, state };
 }
 
+function getEqBandInput(name, index) {
+    return document.querySelectorAll(`div.extra-eq div.filters input[name='${name}']`)[index];
+}
+
+// Attached once per handle: handles are redrawn while they're being dragged,
+// and attaching it again would cut off a drag made by touch.
+let eqHandleDrag = d3.drag()
+    .on("start", function(d) {
+        d.startY = d3.event.y;
+        d.startGain = d.gain;
+    })
+    .on("drag", function(d) {
+        let gainInput = getEqBandInput("gain", d.index),
+            freqInput = getEqBandInput("freq", d.index),
+            qInput = getEqBandInput("q", d.index);
+        if (!gainInput || !freqInput || !qInput) { return; }
+        let [minFreq, maxFreq] = x.domain();
+        let newFreq = Math.max(minFreq, Math.min(maxFreq, x.invert(d3.event.x)));
+        let newGain = d.startGain + y.invert(d3.event.y) - y.invert(d.startY);
+        newGain = Math.max(-40, Math.min(40, newGain));
+        gainInput.value = newGain.toFixed(2);
+        freqInput.value = Math.round(newFreq);
+        // Bands without a Q are ignored, so the drag would have no effect
+        if (!parseFloat(qInput.value)) { qInput.value = 1; }
+        updateEqHandles();
+        gainInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+function eqHandleWheel(d) {
+    d3.event.preventDefault();
+    let qInput = getEqBandInput("q", d.index);
+    if (!qInput) { return; }
+    let delta = d3.event.deltaY < 0 ? 0.05 : -0.05;
+    let newQ = Math.max(0.1, Math.min(10, (parseFloat(qInput.value) || 0) + delta));
+    qInput.value = newQ.toFixed(2);
+    qInput.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 // transition: optional, turns the handle selection into an animated one
 function updateEqHandles(transition) {
     let handleData = getEqHandleData();
@@ -913,83 +951,24 @@ function updateEqHandles(transition) {
     handles.exit().remove();
     let enter = handles.enter().append("g")
         .attr("class", "eq-handle")
-        .attr("pointer-events", "all");
+        .attr("pointer-events", "all")
+        .attr("cursor", "move")
+        .attr("transform", d => `translate(${d.x},${d.y})`)
+        .on("wheel", eqHandleWheel)
+        .call(eqHandleDrag);
+    enter.append("circle") // Larger invisible area, easier to grab
+        .attr("r", 12)
+        .attr("fill", "none");
     enter.append("circle")
         .attr("r", 6)
         .attr("fill", "#fff")
         .attr("stroke", "#000")
-        .attr("stroke-width", 1.5)
-        .attr("cursor", "ns-resize")
-        .attr("pointer-events", "all");
+        .attr("stroke-width", 1.5);
     enter.append("title");
-    enter.attr("transform", d => `translate(${d.x},${d.y})`);
     handles = enter.merge(handles);
     handles.interrupt();
     (transition ? transition(handles) : handles).attr("transform", d => `translate(${d.x},${d.y})`);
     handles.select("title").text(d => d.title);
-
-    let onDrag = d3.drag()
-        .on("start", function(d) {
-            let event = d3.event || window.event;
-            d.startX = event.x;
-            d.startY = event.y;
-            d.startGain = d.gain;
-            d.startFreq = d.freq;
-        })
-        .on("drag", function(d) {
-            let event = d3.event || window.event;
-            let newFreq = x.invert(event.x);
-            newFreq = Math.max(x.domain()[0], Math.min(x.domain()[1], newFreq));
-            let deltaDb = y.invert(event.y) - y.invert(d.startY);
-            let newGain = d.startGain + deltaDb;
-            newGain = Math.max(-40, Math.min(40, newGain));
-            let gainInputs = document.querySelectorAll("div.extra-eq input[name='gain']");
-            let freqInputs = document.querySelectorAll("div.extra-eq input[name='freq']");
-            let gainInput = gainInputs[d.index];
-            let freqInput = freqInputs[d.index];
-            if (gainInput) {
-                gainInput.value = newGain.toFixed(2);
-            }
-            if (freqInput) {
-                freqInput.value = Math.round(newFreq);
-            }
-            let yPos = event.y;
-            let state = typeof window.getEqEditorState === "function" ? window.getEqEditorState() : null;
-            if (state && state.basePhone) {
-                let phone = state.eqPhone || state.basePhone;
-                if (phone && phone.activeCurves && phone.activeCurves[0]) {
-                    let curve = baseline.fn(phone.activeCurves[0].l);
-                    let value = getCurveValueAtFrequency(curve, newFreq);
-                    yPos = y(value + getOffset(phone));
-                }
-            }
-            d3.select(this).attr("transform", `translate(${x(newFreq)},${yPos})`);
-            if (typeof window.applyEQ === "function") {
-                window.applyEQ();
-            } else {
-                if (gainInput) { gainInput.dispatchEvent(new Event("input", { bubbles: true })); }
-                if (freqInput) { freqInput.dispatchEvent(new Event("input", { bubbles: true })); }
-            }
-        });
-
-    handles.select("circle").on("wheel", function(d) {
-        let event = d3.event || window.event;
-        event.preventDefault();
-        let delta = event.deltaY < 0 ? 0.05 : -0.05;
-        let qInputs = document.querySelectorAll("div.extra-eq input[name='q']");
-        let qInput = qInputs[d.index];
-        if (qInput) {
-            let newQ = Math.max(0.1, Math.min(10, parseFloat(qInput.value) + delta));
-            qInput.value = newQ.toFixed(2);
-            if (typeof window.applyEQ === "function") {
-                window.applyEQ();
-            } else {
-                qInput.dispatchEvent(new Event("input", { bubbles: true }));
-            }
-        }
-    });
-    handles.call(onDrag);
-    gEqHandles.raise();
 }
 let table = doc.select(".curves");
 
@@ -1999,7 +1978,10 @@ gr.append("rect")
     .on("mouseout", ()=>interactInspect?stopInspect():pathHL(false))
     .on("click", graphInteract(true));
 
+// Above the mouse area, but below the labels: style-alt.css positions those as
+// the last children, right after a rect
 gEqHandles.raise();
+gr.append("rect");
 
 doc.select("#inspector").on("click", function () {
     clearLabels();

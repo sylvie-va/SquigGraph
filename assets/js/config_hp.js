@@ -31,7 +31,7 @@ const init_phones = ["IEF Neutral Target"],                             // Optio
       targetRestoreLastUsed = false,				// Restore user's last-used target settings on load
       labelsPosition = "bottom-left",               // Up to four labels will be grouped in a specified corner. Accepts "top-left," bottom-left," "bottom-right," and "default"
       stickyLabels = true,                          // "Sticky" labels 
-      analyticsEnabled = true,                      // Enables Google Analytics 4 measurement of site usage
+      analyticsEnabled = false,                      // Enables Google Analytics 4 measurement of site usage
       extraEnabled = true,                          // Enable extra features
       extraUploadEnabled = true,                    // Enable upload function
       extraEQEnabled = true,                        // Enable parametic eq function
@@ -231,11 +231,21 @@ const linkSets = [
 
 // Set up analytics
 function setupGraphAnalytics() {
+    // Stand-ins until graphAnalytics.js replaces them: it may load after the
+    // first events, or not at all (disabled above, or stopped by an ad blocker)
+    let earlyEvents = [];
+    ["pushPhoneTag", "pushEventTag"].forEach(name => {
+        window[name] = (...args) => { if ( analyticsEnabled ) { earlyEvents.push([name, args]); } };
+    });
+    
     if ( analyticsEnabled ) {
         const pageHead = document.querySelector("head"),
               graphAnalytics = document.createElement("script"),
               graphAnalyticsSrc = "assets/js/tool_components/graphAnalytics.js";
         
+        graphAnalytics.addEventListener("load", () => {
+            earlyEvents.splice(0).forEach(([name, args]) => window[name](...args));
+        });
         graphAnalytics.setAttribute("src", graphAnalyticsSrc);
         pageHead.append(graphAnalytics);
     }
