@@ -485,11 +485,10 @@ export const qudelixUsbHidHandler = (function () {
         const filter = filters[i];
         if (i >= deviceDetails.modelConfig.maxFilters) break;
 
-        if (filter.disabled) continue;
-
         const filterType = mapFilterTypeToQudelix(filter.type);
         const freqScaled = Math.round(filter.freq);
-        const gainScaled = Math.round(filter.gain * 10);
+        // Still written when disabled, or the band would keep its previous gain
+        const gainScaled = filter.disabled ? 0 : Math.round(filter.gain * 10);
         const qScaled = Math.round(filter.q * 100);
 
         const freqBytes = utils.toLittleEndianBytes(freqScaled);

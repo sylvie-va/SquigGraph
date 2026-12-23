@@ -188,7 +188,7 @@ export const ktmicroUsbHidHandler = (function () {
       filters.push(filter);
     }
 
-    const pregain = readPregain(device);
+    const pregain = deviceDetails.modelConfig.supportsPregain ? await readPregain(device) : 0;
 
     return { filters, globalGain: pregain };
   }
@@ -287,7 +287,7 @@ export const ktmicroUsbHidHandler = (function () {
     }
 
     if (deviceDetails.modelConfig.supportsPregain) {
-      writePregain(device, globalGain);
+      await writePregain(device, globalGain);
     }
 
     const commit = buildCommand (COMMAND_COMMIT);

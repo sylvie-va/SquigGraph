@@ -24,10 +24,7 @@ function setPrefBounds(ch) {
     smoothPhone(prefBoundsObj);
     normalizePhone(prefBoundsObj);
     prefBoundsObj.offset=prefBoundsObj.offset||0;
-    let ap = activePhones.filter(p => !p.isTarget);
-    if (ap.length===1 && ap[0].activeCurves.length!==1) {
-        setCurves(ap[0], true);
-    }
+    prepPrefBounds(); // the target may have been displayed before the bounds loaded
 
     if (preference_bounds_startup) {
         if (activePhones.filter(p => p.phone == "Preference Bounds").length !== 0) removePhone(activePhones.filter(p => p.phone == "Preference Bounds")[0]);
@@ -43,7 +40,8 @@ function setPrefBounds(ch) {
 loadPrefBounds(preference_bounds_name, setPrefBounds);
 
 // multiply/add pref bounds by base target
-var prepPrefBounds = () => {
+function prepPrefBounds() {
+    if (!prefBoundsObj || !df || !df.rawChannels) return;
     let ch = [...prefBoundsObj.preComp]; // copy the original channels
     let base = df.rawChannels[0].map(d => d[1]);
     for (let i=0; i<ch.length; i++) {

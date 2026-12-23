@@ -261,9 +261,11 @@ function augmentInit() {
 augmentInit();
 
 function augmentList(phone) {
-    let phoneName = phone.fullName,
-        phoneListItem = document.querySelector('div[name="'+ phoneName +'"]'),
-        phoneListItemAugmented = phoneListItem.getAttribute('data-augment'),
+    let phoneName = (phone.copyOf || phone).fullName, // variants share one list item
+        phoneListItem = document.querySelector('div[name="'+ CSS.escape(phoneName) +'"]');
+    if (!phoneListItem) return; // e.g. 90% inclusion zones aren't in the list
+
+    let phoneListItemAugmented = phoneListItem.getAttribute('data-augment'),
         reviewScore = phone.reviewScore ? phone.reviewScore.length === 1 && typeof parseInt(phone.reviewScore) === 'number' ? parseInt(phone.reviewScore) : phone.reviewScore : false,
         reviewStars = !reviewScore.length && reviewScore >= 0 && reviewScore <= 5 ? true : false,
         reviewLink = phone.reviewLink,

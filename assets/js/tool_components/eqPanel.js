@@ -79,6 +79,7 @@ function addExtra() {
         if (!file) {
             return;
         }
+        fileFR.value = ""; // so that choosing the same file again fires "change"
         let reader = new FileReader();
         reader.onload = (e) => {
             let name = file.name.replace(/\.[^\.]+$/, "");
@@ -122,6 +123,7 @@ function addExtra() {
         if (!file) {
             return;
         }
+        fileAudio.value = "";
         // if theres already an uploaded track, replace it
         if (uploadedAudio || uploadedSource) {
             uploadedAudio.pause();
@@ -137,6 +139,7 @@ function addExtra() {
         const objectURL = URL.createObjectURL(file);
         uploadedAudio = new Audio(objectURL);
         uploadedSource = audioContext.createMediaElementSource(uploadedAudio);
+        bindAudioEvents(uploadedAudio);
 
         let eqDemo = document.querySelector("div.eq-demo");
         let eqTrack = eqDemo.querySelector(".eq-track");
@@ -155,7 +158,7 @@ function addExtra() {
         let node = filtersContainer.querySelector("div.filter");
         while (filtersContainer.childElementCount < eqBands) {
             let clone = node.cloneNode(true);
-            clone.querySelector("input[name='enabled']").value = "true";
+            clone.querySelector("input[name='enabled']").checked = true;
             clone.querySelector("select[name='type']").value = "PK";
             clone.querySelector("input[name='freq']").value = "0";
             clone.querySelector("input[name='q']").value = "0";
@@ -239,6 +242,7 @@ function addExtra() {
         let phoneObj = phoneSelected && activePhones.filter(
             p => !p.isPrefBounds && p.brand.name + " " + p.dispName == phoneSelected)[0];
         if (!phoneObj || (!filters.length && !phoneObj.eq)) {
+            updateEqHandles(); // a new filter with no gain yet still has a handle
             return; // Allow empty filters if eq is applied before
         }
         let phoneEQ = { name: phoneObj.dispName + " EQ" };
@@ -283,7 +287,8 @@ function addExtra() {
         if (!basePhone) {
             return null;
         }
-        let eqPhone = activePhones.find(p => p.eqParent === basePhone) || null;
+        // Not just any phone with this eqParent: saved EQs have it too
+        let eqPhone = activePhones.find(p => p === basePhone.eq) || null;
         let filters = elemToFilters(true).map((f, i) => ({
             index: i,
             type: f.type,
@@ -359,6 +364,7 @@ function addExtra() {
         let phoneEQ = { name: phoneObj.phone + " EQ Saved " + savedCounter };
         let phoneObjEQ = addOrUpdatePhone(phoneObj.brand, phoneEQ, phoneObj.eq.rawChannels);
         phoneObjEQ.eqParent = phoneObj;
+        phoneObjEQ.offset = phoneObj.eq.offset;
         showPhone(phoneObjEQ, false);
         savedCounter++;
     });
@@ -372,6 +378,7 @@ function addExtra() {
         if (!file) {
             return;
         }
+        fileFiltersImport.value = "";
         let reader = new FileReader();
         reader.onload = (e) => {
             let settings = e.target.result;
@@ -597,6 +604,8 @@ function addExtra() {
     });
     
     volumeRange.addEventListener("input", () => {
+        volumeIcon.classList.remove("muted");
+        volumeIcon.innerHTML = SVG_ICON.volume;
         currentVolume = volumeRange.value;
         volumeNode.gain.value = volumeRange.value/100;
     });
@@ -700,6 +709,34 @@ function addExtra() {
         nodes[nodes.length - 1].connect(channelSplitter);
     }
 
+    // Playback progress, for whichever track is current
+    let songProgressSlider = document.querySelector("div.eq-demo input[name='demo-time']");
+    let songTimeText = document.getElementById("songTime");
+    function updateSongProgress() {
+        let pad2 = n => String(Math.floor(n)).padStart(2, "0");
+        let { currentTime, duration } = currentAudio;
+        songTimeText.innerText = [currentTime / 3600, currentTime / 60 % 60, currentTime % 60].map(pad2).join(":");
+        songProgressSlider.value = isFinite(duration) && duration > 0 ? (currentTime / duration) * 100 : 0;
+    }
+    songProgressSlider.addEventListener("input", () => {
+        if (currentAudio && isFinite(currentAudio.duration)) {
+            currentAudio.currentTime = (songProgressSlider.value / 100) * currentAudio.duration;
+        }
+    });
+    // Called once for each audio element
+    function bindAudioEvents(audio) {
+        audio.addEventListener("timeupdate", () => {
+            if (audio === currentAudio) updateSongProgress();
+        });
+        // when song ends, reset button
+        audio.addEventListener("ended", () => {
+            if (audio !== currentAudio) return;
+            let playButton = document.getElementById("play-button");
+            playButton.classList.remove("playing");
+            playButton.innerHTML = SVG_ICON.play;
+        });
+    }
+
     // load pink noise audio file
     document.addEventListener("DOMContentLoaded", () => {
         pinkNoiseAudio = document.getElementById("pinkNoiseAudio");
@@ -708,6 +745,8 @@ function addExtra() {
         scarletFireSource = audioContext.createMediaElementSource(scarletFireAudio);
         currentAudio = pinkNoiseAudio;
         currentSource = pinkNoiseSource;
+        bindAudioEvents(pinkNoiseAudio);
+        bindAudioEvents(scarletFireAudio);
 
         // apply filters
         applyFilters(audioContext, currentSource, elemToFilters());
@@ -745,16 +784,16 @@ function addExtra() {
                     currentSource = scarletFireSource;
                     break;
                 case "custom-eq-track":
+                    toneGenActive = false;
+                    toneGenRange.classList.add("hidden");
+                    toneGenSlider.classList.add("hidden");
                     if (!uploadedAudio || !uploadedSource) {
                         alert("Please upload an audio file first.");
                         eqTrack.value = "pink";
                         currentAudio = pinkNoiseAudio;
                         currentSource = pinkNoiseSource;
-                        return;
+                        break;
                     }
-                    toneGenActive = false;
-                    toneGenRange.classList.add("hidden");
-                    toneGenSlider.classList.add("hidden");
                     currentAudio = uploadedAudio;
                     currentSource = uploadedSource;
                     break;
@@ -765,27 +804,7 @@ function addExtra() {
                     break;
             }
 
-            // display current song time progress
-            let songProgressSlider = document.querySelector("div.eq-demo input[name='demo-time']");
-            let songTimeText = document.getElementById("songTime");
-    
-            currentAudio.addEventListener("timeupdate", () => {
-                let songTime = currentAudio.currentTime;
-                let songMinutes = Math.floor(songTime / 60);
-                let songSeconds = Math.floor(songTime % 60);
-                let songHours = Math.floor(songMinutes / 60);
-                songMinutes %= 60;
-                songSeconds = songSeconds < 10 ? "0" + songSeconds : songSeconds;
-                songMinutes = songMinutes < 10 ? "0" + songMinutes : songMinutes;
-                songHours = songHours < 10 ? "0" + songHours : songHours;
-                songTimeText.innerText = songHours + ":" + songMinutes + ":" + songSeconds;
-                songProgressSlider.value = (songTime / currentAudio.duration) * 100;
-            });    
-
-            // skip forward and backward on song progress slider
-            songProgressSlider.addEventListener("input", () => {
-                currentAudio.currentTime = (songProgressSlider.value / 100) * currentAudio.duration;
-            });
+            updateSongProgress();
         });
 
         // tone generator frequency slider
@@ -801,12 +820,6 @@ function addExtra() {
                 toneGeneratorOsc.frequency.cancelScheduledValues(t);
                 toneGeneratorOsc.frequency.setTargetAtTime(freq, t, 0.2);
             }
-        });
-
-        // when song ends, reset button
-        currentAudio.addEventListener("ended", () => {
-            pinkNoisePlayButton.classList.remove("playing");
-            pinkNoisePlayButton.innerHTML = SVG_ICON.play;
         });
 
         // play pink noise when button class="pink-noise" is clicked and stop when clicked again
@@ -849,36 +862,25 @@ function addExtra() {
     let avgAllBtn = document.querySelector("button#avg-all");
 
     avgAllBtn.addEventListener("click", function() {
-        let avgAll = getAvgAll();
-        let p = { name: "Average of All SPLs"};
-        let ch = [avgAll];
-        let phone = addOrUpdatePhone(brandMap.Uploaded, p, ch);
-        // if avg-all button not classed with selected class
-        if (!avgAllBtn.classList.contains("selected")) {
-            showPhone(phone, false);
-            // add selected class to avg-all button
-            avgAllBtn.classList.add("selected");
+        // The button's selected state is kept in sync by updatePhoneTable
+        let shown = activePhones.find(p => p.isAvgAll);
+        if (shown) {
+            removePhone(shown);
         } else {
-            // remove selected class from avg-all button
-            avgAllBtn.classList.remove("selected");
-            // remove avg-all phone
-            removePhone(phone);
+            if (!activePhones.some(p => !p.isTarget && !p.isPrefBounds)) return;
+            let phone = addOrUpdatePhone(brandMap.Uploaded, { name: "Average of All SPLs"}, [getAvgAll()]);
+            phone.isAvgAll = true;
+            showPhone(phone, false);
         }
         updatePaths(true);
     });
     
     // Wrap up preamp Calculation Function for plugin
     let calcEqDevPreamp = (filters) => {
-        const phoneSelected = eqPhoneSelect.value;
-        const phoneObj = phoneSelected &&
-            activePhones.find(
-                (p) => p.fullName === phoneSelected && p.eq
-            );
-
-        return Equalizer.calc_preamp(
-            phoneObj.rawChannels.filter(Boolean)[0],
-            phoneObj.eq.rawChannels.filter(Boolean)[0]
-        );
+        // Derived from the filters alone: the EQ'd phone is updated asynchronously
+        // (or may not exist), so it can't be relied on here.
+        const flat = f_values.map(f => [f, 0]);
+        return Equalizer.calc_preamp(flat, Equalizer.apply(flat, filters.filter(f => !f.disabled)));
     }
 
     /**

@@ -282,7 +282,7 @@ export const jdsLabsUsbSerial = (function () {
     const response = await readJsonResponse(deviceDetails);
     if (response["Status"] === true) {
       console.log("Settings Applied & Saved");
-      return response;
+      return false; // We don't need to restart
     } else {
       throw new SerialDeviceError("Command error updating settings");
     }

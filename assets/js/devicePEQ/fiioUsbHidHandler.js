@@ -163,7 +163,8 @@ export const fiioUsbHID = (function () {
     if (enable) {   // take the slotId we are given and switch to it
       await setPresetPeq(device, slotId, reportId);
     } else {
-      await setPresetPeq(device, deviceDetails.modelConfig.maxFilters, reportId);
+      const { disabledPresetId, maxFilters } = deviceDetails.modelConfig;
+      await setPresetPeq(device, disabledPresetId >= 0 ? disabledPresetId : maxFilters, reportId);
     }
   }
   return {
@@ -402,6 +403,7 @@ function savedEQ(data, device) {
 function waitForFilters(condition, device, timeout, callback) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
+      clearInterval(interval);
       if (!condition()) {
         console.warn("Timeout reached before data returned?");
         reject(callback(device));

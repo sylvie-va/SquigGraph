@@ -15,6 +15,7 @@ function calculateInclusionWindowForFrequency(values) {
 }
 
 function calculateInclusionWindows(rawChannels) {
+  rawChannels = rawChannels.filter(c => c); // missing samples are null
   const numFrequencies = rawChannels[0].length; // 480 ppo
 
   const upperBounds = [];
