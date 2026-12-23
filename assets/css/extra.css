@@ -244,6 +244,7 @@ div.customDF>div.selected>span {
 }
 
 div.customDF>button,
+div.customDF>select,
 .colorStylePicker button {
   padding: 11px 16px;
   

@@ -119,6 +119,7 @@ doc.html(`
           <button id="cusdf-UnTiltTHIS" style="margin-right: 10px">Remove Adjustments</button>
           <button id="cusdf-harmanfilters" style="margin-right: 10px">Harman Filters</button>
           <button id="cusdf-bounds">Preference Bounds</button>
+          <select id="cusdf-bounds-rig" title="Measurement rig the bounds are for" style="display: none; margin-left: 10px; height: 36px; padding: 0 12px"></select>
         </div>
         <table class="manageTable">
           <colgroup>

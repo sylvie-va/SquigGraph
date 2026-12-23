@@ -48,7 +48,15 @@ const targets = [
 ];
 
 // Haruto's Addons
-const  preference_bounds_name = "Bounds",              // Preference bounds name
+const  preference_bounds_name = "Bounds",              // Preference bounds name; with preference_bounds_sets, the one selected at first
+       // Bounds for different measurement rigs. With two or more, a dropdown to pick one appears next to the Preference Bounds button.
+       // Each needs "<name> L.txt" (upper edge) and "<name> R.txt" (lower edge) in preference_bounds_dir, in dB relative to the DF target,
+       // The estimates (est.) are made by assets/pref_bounds/make_estimates.py
+       preference_bounds_sets = [
+           { rig: "Default", name: "Bounds" },
+           { rig: "GRAS KEMAR (est.)", name: "Bounds KEMAR" },
+           { rig: "B&K 5128 (est.)", name: "Bounds 5128 OE" },
+       ],
        preference_bounds_dir = "assets/pref_bounds/",  // Preference bounds directory
        preference_bounds_startup = false,              // If true, preference bounds are displayed on startup
        allowSquigDownload = false,                     // If true, allows download of measurement data
